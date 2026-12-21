@@ -17,9 +17,9 @@ const FILE = path.join(DATA_DIR, 'db.json');
 
 const defaults = {
   ranks: [
-    { id: 'vip', name: 'VIP', price: 2.99, color: '#8fe3a8', tagline: 'Start with a little extra.', perks: ['30 Auction Slots (10 more)', 'Order expiration never ends', '30 Order Slots (10 more)', 'VIP tag in-game & role in Discord'] },
-    { id: 'mvp', name: 'MVP', price: 5.99, color: '#7ec8f5', tagline: 'More room to trade and sell.', perks: ['40 Auction Slots (20 more)', 'Order & Auction expiration never ends', '40 Order Slots (20 more)', 'MVP tag in-game & role in Discord', '/nick'] },
-    { id: 'mvpplus', name: 'MVP+', price: 9.99, color: '#f5c451', tagline: 'The full GlowVanilla experience.', perks: ['60 Auction Slots (40 more)', 'Order & Auction expiration never ends', '60 Order Slots (40 more)', 'MVP+ tag in-game & role in Discord', '/nick with colors', 'Priority support tickets', 'Early access to new features and events'] }
+    { id: 'vip', name: 'VIP', price: 2.99, color: '#8fe3a8', tagline: 'Start with a little extra.', perks: ['30 Auction Slots (10 more)', 'Order expiration never ends', '30 Order Slots (10 more)', 'VIP tag in-game'] },
+    { id: 'mvp', name: 'MVP', price: 5.99, color: '#7ec8f5', tagline: 'More room to trade and sell.', perks: ['40 Auction Slots (20 more)', 'Order & Auction expiration never ends', '40 Order Slots (20 more)', 'MVP tag in-game', '/nick'] },
+    { id: 'mvpplus', name: 'MVP+', price: 9.99, color: '#f5c451', tagline: 'The full GlowVanilla experience.', perks: ['60 Auction Slots (40 more)', 'Order & Auction expiration never ends', '60 Order Slots (40 more)', 'MVP+ tag in-game', '/nick with colors', 'Priority support tickets', 'Early access to new features and events'] }
   ],
   apps: [], submissions: [], orders: []
 };
@@ -84,6 +84,24 @@ app.get('/auth/callback', async (req, res) => {
   } catch (e) { res.status(500).send('Discord sign-in failed. Check the client ID, secret and redirect URI.'); }
 });
 app.post('/auth/logout', (req, res) => { req.session = null; res.json({ ok: true }); });
+
+db.ranks.forEach(r => { r.perks = r.perks.map(p => p.replace(/\s*&\s*role in Discord/i, '')); });
+save();
+
+// ---------- Minecraft API ----------
+const GROUPS = { vip: 'vip', mvp: 'mvp', mvpplus: 'mvp+' };
+const needKey = (req, res, next) => {
+  const a = Buffer.from(req.get('X-API-Key') || ''), b = Buffer.from(env.MC_API_KEY || '');
+  if (!b.length || a.length !== b.length || !crypto.timingSafeEqual(a, b)) return res.status(401).send('bad key');
+  next();
+};
+app.get('/api/mc/pending', needKey, (req, res) =>
+  res.type('text').send(db.orders.filter(o => o.paid && !o.fulfilled && GROUPS[o.rankId]).map(o => `${o.id},${o.mcName},${GROUPS[o.rankId]}`).join('\n')));
+app.get('/api/mc/done/:id', needKey, (req, res) => {
+  const o = db.orders.find(x => x.id === req.params.id && x.paid);
+  if (!o) return res.status(404).send('not found');
+  o.fulfilled = true; save(); res.send('ok');
+});
 
 // ---------- Public API ----------
 app.get('/api/me', (req, res) => {
@@ -158,7 +176,7 @@ admin.post('/submissions/:id', async (req, res) => {
 });
 admin.post('/orders/:id', (req, res) => {
   const o = db.orders.find(x => x.id === req.params.id); if (!o) return res.status(404).json({ error: 'Not found.' });
-  o.fulfilled = !!req.body.fulfilled; save(); res.json(o);
+  if ('paid' in req.body) o.paid = !!req.body.paid; if ('fulfilled' in req.body) o.fulfilled = !!req.body.fulfilled; save(); res.json(o);
 });
 admin.put('/ranks/:id', (req, res) => {
   const r = db.ranks.find(x => x.id === req.params.id); if (!r) return res.status(404).json({ error: 'Not found.' });

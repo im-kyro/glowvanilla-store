@@ -72,11 +72,13 @@ view.addEventListener('click',e=>{
 /* ---- Orders ---- */
 function rOrders(){
  const list=[...D.orders].sort((a,b)=>b.createdAt-a.createdAt);
- view.innerHTML=`<p class="muted">Orders are requests. Confirm payment in Discord, give the rank in game, then mark it fulfilled.</p><div class="list">${list.length?list.map(o=>`<div class="item"><header><div><h3 style="margin:0">${esc(o.rankName)} for ${esc(o.mcName)}</h3>
- <span class="muted">${money(o.price)} | ${esc(o.username)} (ID ${esc(o.userId)}) | ${when(o.createdAt)} | #${o.id}</span></div><span class="pill ${o.fulfilled?'accepted':'pending'}">${o.fulfilled?'Fulfilled':'Waiting'}</span></header>
- <div class="row"><button class="btn sm" data-ful="${o.id}" data-v="${!o.fulfilled}">${o.fulfilled?'Mark as waiting':'Mark fulfilled'}</button></div></div>`).join(''):'<div class="empty">No orders yet.</div>'}</div>`;
+ view.innerHTML=`<p class="muted">Orders are requests. Confirm payment, then mark it paid. The server gives the rank when the player is online.</p><div class="list">${list.length?list.map(o=>`<div class="item"><header><div><h3 style="margin:0">${esc(o.rankName)} for ${esc(o.mcName)}</h3>
+ <span class="muted">${money(o.price)} | ${esc(o.username)} (ID ${esc(o.userId)}) | ${when(o.createdAt)} | #${o.id}</span></div><span class="pill ${o.fulfilled?'accepted':'pending'}">${o.fulfilled?'Fulfilled':o.paid?'Paid, sending':'Waiting'}</span></header>
+ <div class="row">${o.fulfilled?'':`<button class="btn primary sm" data-paid="${o.id}" data-v="${!o.paid}">${o.paid?'Undo paid':'Mark paid'}</button>`}<button class="btn sm" data-ful="${o.id}" data-v="${!o.fulfilled}">${o.fulfilled?'Mark as waiting':'Mark fulfilled'}</button></div></div>`).join(''):'<div class="empty">No orders yet.</div>'}</div>`;
 }
 view.addEventListener('click',e=>{const b=e.target.closest('[data-ful]');if(b)run(()=>api('/api/admin/orders/'+b.dataset.ful,'POST',{fulfilled:b.dataset.v==='true'}),'Order updated')});
+
+view.addEventListener('click',e=>{const b=e.target.closest('[data-paid]');if(b)run(()=>api('/api/admin/orders/'+b.dataset.paid,'POST',{paid:b.dataset.v==='true'}),'Order updated')});
 
 /* ---- Ranks ---- */
 function rRanks(){

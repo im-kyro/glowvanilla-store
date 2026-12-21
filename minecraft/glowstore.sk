@@ -1,0 +1,35 @@
+# GlowVanilla store -> LuckPerms. Needs Skript + skript-reflect.
+options:
+    url: https://glowvanilla-store.onrender.com
+    key: PASTE_MC_API_KEY_HERE
+
+import:
+    java.net.URI
+    java.net.http.HttpClient
+    java.net.http.HttpRequest
+    java.net.http.HttpResponse$BodyHandlers as BodyHandlers
+    java.time.Duration
+
+function glowRequest(path: text) :: object:
+    set {_req} to HttpRequest.newBuilder(URI.create("{@url}%{_path}%")).header("X-API-Key", "{@key}").timeout(Duration.ofSeconds(60)).build()
+    return HttpClient.newHttpClient().sendAsync({_req}, BodyHandlers.ofString())
+
+every 1 minute:
+    set {_f} to glowRequest("/api/mc/pending")
+    while {_f}.isDone() is false:
+        wait 10 ticks
+    if {_f}.isCompletedExceptionally() is true:
+        stop
+    set {_res} to {_f}.join()
+    if {_res}.statusCode() is not 200:
+        send "[GlowStore] API error %{_res}.statusCode()%" to console
+        stop
+    set {_lines::*} to "%{_res}.body()%" split at nl
+    loop {_lines::*}:
+        set {_p::*} to loop-value split at ","
+        size of {_p::*} is 3
+        loop all players:
+            name of loop-player is {_p::2}
+            execute console command "lp user %name of loop-player% parent set %{_p::3}%"
+            glowRequest("/api/mc/done/%{_p::1}%")
+            send "&aYour rank has been added. Thanks for supporting GlowVanilla!" to loop-player
