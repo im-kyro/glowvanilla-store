@@ -5,7 +5,10 @@ const path = require('path');
 const crypto = require('crypto');
 
 const env = process.env;
-const BASE_URL = (env.BASE_URL || 'http://localhost:3000').replace(/\/$/, '');
+let rawBase = (env.BASE_URL || env.RENDER_EXTERNAL_URL || 'http://localhost:3000').replace(/["'\s]/g, '');
+if (!/^https?:\/\//i.test(rawBase)) rawBase = 'https://' + rawBase;
+const BASE_URL = new URL(rawBase).origin;
+console.log('Discord redirect URL:', `${BASE_URL}/auth/callback`);
 const ADMINS = [...new Set([...require('./config').staffIds, ...(env.ADMIN_IDS || '').split(',')].map(s => String(s).trim()).filter(Boolean))];
 const DATA_DIR = env.DATA_DIR || './data';
 fs.mkdirSync(DATA_DIR, { recursive: true });
