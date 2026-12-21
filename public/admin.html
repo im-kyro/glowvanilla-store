@@ -82,12 +82,8 @@ view.addEventListener('click',e=>{const b=e.target.closest('[data-paid]');if(b)r
 
 /* ---- Support ---- */
 function rTickets(){
- const list=[...(D.tickets||[])].sort((a,b)=>a.closed-b.closed||b.createdAt-a.createdAt);
- view.innerHTML=`<div class="list">${list.length?list.map(t=>`<div class="item"><header><div><h3 style="margin:0">${esc(t.type)}: ${esc(t.mcName)}</h3>
- <span class="muted">${esc(t.version)} | ${esc(t.username)} (ID ${esc(t.userId)}) | ${when(t.createdAt)}</span></div><span class="pill ${t.closed?'accepted':'pending'}">${t.closed?'Closed':'Open'}</span></header>
- <p style="white-space:pre-wrap">${esc(t.message)}</p><div class="row"><button class="btn sm" data-tk="${t.id}" data-v="${!t.closed}">${t.closed?'Reopen':'Close'}</button></div></div>`).join(''):'<div class="empty">No support requests.</div>'}</div>`;
+ view.innerHTML='<div class="empty"><a class="btn primary" href="/support">Open support chats</a></div>';
 }
-view.addEventListener('click',e=>{const b=e.target.closest('[data-tk]');if(b)run(()=>api('/api/admin/tickets/'+b.dataset.tk,'POST',{closed:b.dataset.v==='true'}),'Updated')});
 
 /* ---- Staff ---- */
 function rStaff(){

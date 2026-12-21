@@ -145,14 +145,30 @@ app.post('/api/checkout', needUser, (req, res) => {
   res.json({ ok: true, orderId: order.id, url: env.STORE_URL || null });
 });
 
+const thread = t => (t.messages ||= [{ userId: t.userId, name: t.username, text: t.message, at: t.createdAt }]);
+app.get('/api/support', needUser, (req, res) => {
+  const u = me(req), list = db.tickets.filter(t => isAdmin(u) || t.userId === u.id);
+  list.forEach(thread);
+  res.json([...list].sort((a, b) => a.closed - b.closed || b.createdAt - a.createdAt));
+});
 app.post('/api/support', needUser, (req, res) => {
   const type = str(req.body.type, 30), version = str(req.body.version, 40), mcName = str(req.body.mcName, 20), message = str(req.body.message, 2000);
   if (!['Reporting', 'General Support', 'Other'].includes(type)) return res.status(400).json({ error: 'Pick a topic.' });
   if (!version || !mcName || !message) return res.status(400).json({ error: 'Fill in your version, Minecraft username and what you need help with.' });
   const u = me(req);
   if (db.tickets.filter(t => t.userId === u.id && !t.closed).length >= 3) return res.status(429).json({ error: 'You already have 3 open requests.' });
-  db.tickets.push({ id: uid(), type, version, mcName, message, userId: u.id, username: u.username, closed: false, createdAt: Date.now() }); save();
-  notify(`New **${type}** request from **${u.username}** (${mcName}). Review it at ${BASE_URL}/admin`);
+  const t = { id: uid(), type, version, mcName, message, userId: u.id, username: u.username, closed: false, createdAt: Date.now() };
+  thread(t); db.tickets.push(t); save();
+  notify(`New **${type}** request from **${u.username}** (${mcName}). Reply at ${BASE_URL}/support`);
+  res.json(t);
+});
+app.post('/api/support/:id/message', needUser, (req, res) => {
+  const u = me(req), t = db.tickets.find(x => x.id === req.params.id && (isAdmin(u) || x.userId === u.id));
+  if (!t) return res.status(404).json({ error: 'Chat not found.' });
+  const text = str(req.body.text, 2000);
+  if (t.closed || !text) return res.status(400).json({ error: t.closed ? 'This chat is closed.' : 'Type a message.' });
+  if (thread(t).length >= 200) return res.status(429).json({ error: 'This chat is full. Start a new one.' });
+  t.messages.push({ userId: u.id, name: t.userId === u.id ? u.username : `${u.username} (Staff)`, text, at: Date.now() }); save();
   res.json({ ok: true });
 });
 

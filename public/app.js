@@ -52,6 +52,16 @@ function bgVideo() {
 }
 
 let ME = null, CONFIG = {};
+const getSeen = () => { try { return JSON.parse(localStorage.getItem('gvseen')) || {}; } catch { return {}; } };
+const setSeen = s => { try { localStorage.setItem('gvseen', JSON.stringify(s)); } catch {} };
+async function badge() {
+  try {
+    const seen = getSeen(), n = (await api('/api/support')).filter(t => t.messages.length > (seen[t.id] || 0)).length;
+    const a = $('#nav a[href="/support"]'); if (a) a.textContent = n ? `Support (${n})` : 'Support';
+  } catch {}
+  setTimeout(badge, 15000);
+}
+
 const here = () => location.pathname === '/' ? '/' : location.pathname.replace('.html', '');
 const loginUrl = () => `/auth/login?next=${here()}`;
 
@@ -71,6 +81,7 @@ async function boot(page) {
   $$('[data-ip]').forEach(e => e.textContent = CONFIG.ip);
   $$('[data-discord]').forEach(e => e.href = CONFIG.discord);
   $('#copy')?.addEventListener('click', async () => { try { await navigator.clipboard.writeText(CONFIG.ip); toast('Server IP copied'); } catch { toast('Copy failed. Select the IP manually.', true); } });
+  if (ME && page !== 'support') badge();
   if (!$('#snd')) {
     const b = document.createElement('button'); b.id = 'snd'; b.className = 'btn sm';
     const paint = () => { b.textContent = MUTED ? 'Sound off' : 'Sound on'; b.setAttribute('aria-pressed', String(!MUTED)); };
