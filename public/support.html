@@ -1,25 +1,33 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="/logo.webp"><link rel="stylesheet" href="/style.css"><title>Support | GlowVanilla</title></head>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="/logo.webp"><link rel="stylesheet" href="/style.css"><title>Support | GlowVanilla</title>
+<style>#log{display:flex;flex-direction:column;gap:.6rem;max-height:50vh;overflow-y:auto;margin-bottom:1rem}.m{max-width:80%;padding:.6rem .9rem;border-radius:12px;background:rgba(127,127,127,.22);white-space:pre-wrap;overflow-wrap:anywhere}.m.you{align-self:flex-end;background:rgba(90,200,120,.3)}#bar{display:flex;gap:.5rem}#bar[hidden]{display:none}#bar input{flex:1;min-width:0}</style></head>
 <body><header class="nav" id="nav"></header>
 <main class="page"><div class="wrap">
  <h1 style="font-size:clamp(2rem,5vw,3.2rem)">Support</h1>
- <p class="muted">Pick a topic and fill in every field. Sign in first so we know who you are.</p>
- <div class="item">
-  <label for="type">Topic</label><select id="type"><option>Reporting</option><option>General Support</option><option>Other</option></select>
-  <label for="ver">Your version</label><input id="ver" maxlength="40" placeholder="Example: Java 1.21 or Bedrock">
-  <label for="mc">Minecraft username</label><input id="mc" maxlength="20">
-  <label for="msg">What do you need help with?</label><textarea id="msg" maxlength="2000"></textarea>
+ <div class="row" id="topics"><button class="btn primary">Reporting</button><button class="btn primary">General Support</button><button class="btn primary">Other</button></div>
+ <div class="item" id="chat" hidden><div id="log" aria-live="polite"></div>
   <p class="err" id="err" role="alert"></p>
-  <div class="row"><button class="btn primary" id="send">Contact staff</button></div>
+  <form id="bar"><input id="in" autocomplete="off" aria-label="Your answer"><button class="btn primary">Send</button></form>
  </div>
 </div></main>
 <script src="/app.js"></script>
 <script>
 boot('support');
-$('#send').onclick=async()=>{
+const Q=[['version','What version are you playing on? (example: Java 1.21 or Bedrock)',40],['mcName','What is your Minecraft username?',20],['message','What do you need help with?',2000]];
+let data={},step=0,busy=false;
+const say=(text,you)=>{const d=document.createElement('div');d.className='m'+(you?' you':'');d.textContent=text;$('#log').append(d);$('#log').scrollTop=1e9};
+const ask=()=>{$('#in').maxLength=Q[step][2];say(Q[step][1])};
+$('#topics').onclick=e=>{const b=e.target.closest('button');if(!b)return;
  if(!ME){location.href=loginUrl();return}
- const btn=$('#send');btn.disabled=true;$('#err').textContent='';
- try{await api('/api/support','POST',{type:$('#type').value,version:$('#ver').value,mcName:$('#mc').value,message:$('#msg').value});
-  $('#msg').value='';toast('Sent to staff')}
- catch(e){$('#err').textContent=e.message}finally{btn.disabled=false}
+ data={type:b.textContent};step=0;$('#log').innerHTML='';$('#err').textContent='';$('#chat').hidden=false;$('#bar').hidden=false;
+ say(data.type,true);ask();$('#in').value='';$('#in').focus()};
+$('#bar').onsubmit=async e=>{e.preventDefault();
+ const v=$('#in').value.trim();if(!v||busy)return;
+ const sending=data;$('#err').textContent='';
+ if(step<Q.length){data[Q[step][0]]=v;say(v,true);step++;$('#in').value='';if(step<Q.length){ask();return}}
+ else data.message=v;
+ busy=true;
+ try{await api('/api/support','POST',sending);if(sending===data){say('Thanks! Your request was sent to staff.');$('#bar').hidden=true}}
+ catch(x){if(sending===data){$('#err').textContent=x.message+' Press Send to try again.';$('#in').value=data.message}}
+ finally{busy=false}
 };
 </script></body></html>

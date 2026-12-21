@@ -3,7 +3,7 @@
 <main class="page"><div class="wrap">
  <h1 style="font-size:clamp(2rem,5vw,3rem)">Staff Panel</h1>
  <div class="tabs" role="tablist" id="tabs">
-  <button role="tab" data-t="subs">Submissions</button><button role="tab" data-t="apps">Applications</button><button role="tab" data-t="orders">Orders</button><button role="tab" data-t="tickets">Support</button><button role="tab" data-t="ranks">Ranks</button>
+  <button role="tab" data-t="subs">Submissions</button><button role="tab" data-t="apps">Applications</button><button role="tab" data-t="orders">Orders</button><button role="tab" data-t="tickets">Support</button><button role="tab" data-t="ranks">Ranks</button><button role="tab" data-t="staff">Staff</button>
  </div>
  <div id="view"></div>
 </div></main>
@@ -15,7 +15,7 @@ const view=$('#view');
 async function load(){D=await api('/api/admin/data');RANKS=await api('/api/ranks');render()}
 function render(){
  $$('#tabs button').forEach(b=>b.setAttribute('aria-selected',b.dataset.t===tab));
- ({subs:rSubs,apps:rApps,orders:rOrders,tickets:rTickets,ranks:rRanks})[tab]();
+ ({subs:rSubs,apps:rApps,orders:rOrders,tickets:rTickets,ranks:rRanks,staff:rStaff})[tab]();
 }
 $('#tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(b){tab=b.dataset.t;editing=null;render()}});
 const run=async(fn,ok)=>{try{await fn();if(ok)toast(ok);await load()}catch(e){toast(e.message,true)}};
@@ -88,6 +88,17 @@ function rTickets(){
  <p style="white-space:pre-wrap">${esc(t.message)}</p><div class="row"><button class="btn sm" data-tk="${t.id}" data-v="${!t.closed}">${t.closed?'Reopen':'Close'}</button></div></div>`).join(''):'<div class="empty">No support requests.</div>'}</div>`;
 }
 view.addEventListener('click',e=>{const b=e.target.closest('[data-tk]');if(b)run(()=>api('/api/admin/tickets/'+b.dataset.tk,'POST',{closed:b.dataset.v==='true'}),'Updated')});
+
+/* ---- Staff ---- */
+function rStaff(){
+ view.innerHTML=`<div class="item">${D.owner?`<label for="sid">Discord user ID</label><input id="sid" maxlength="20" inputmode="numeric"><div class="row"><button class="btn primary sm" id="addStaff">Add to allowed list</button></div>`:'<p class="muted">Only the owner can change this list.</p>'}
+ ${(D.owners||[]).map(id=>`<div class="qa"><b>${esc(id)}</b><span>Owner</span></div>`).join('')}
+ ${(D.staff||[]).map(id=>`<div class="row"><span>${esc(id)}</span>${D.owner?`<button class="btn danger sm" data-unstaff="${esc(id)}">Remove</button>`:''}</div>`).join('')}</div>`;
+}
+view.addEventListener('click',e=>{
+ if(e.target.id==='addStaff')run(()=>api('/api/admin/staff','POST',{id:$('#sid').value}),'Added');
+ const r=e.target.closest('[data-unstaff]');if(r)run(()=>api('/api/admin/staff/'+r.dataset.unstaff,'DELETE'),'Removed');
+});
 
 /* ---- Ranks ---- */
 function rRanks(){

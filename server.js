@@ -21,7 +21,7 @@ const defaults = {
     { id: 'mvp', name: 'MVP', price: 5.99, color: '#7ec8f5', tagline: 'More room to trade and sell.', perks: ['40 Auction Slots (20 more)', 'Order & Auction expiration never ends', '40 Order Slots (20 more)', 'MVP tag in-game', '/nick'] },
     { id: 'mvpplus', name: 'MVP+', price: 9.99, color: '#f5c451', tagline: 'The full GlowVanilla experience.', perks: ['60 Auction Slots (40 more)', 'Order & Auction expiration never ends', '60 Order Slots (40 more)', 'MVP+ tag in-game', '/nick with colors', 'Priority support tickets', 'Early access to new features and events'] }
   ],
-  apps: [], submissions: [], orders: [], tickets: []
+  apps: [], submissions: [], orders: [], tickets: [], staff: []
 };
 let db = fs.existsSync(FILE) ? { ...defaults, ...JSON.parse(fs.readFileSync(FILE, 'utf8')) } : defaults;
 const save = () => { fs.writeFileSync(FILE + '.tmp', JSON.stringify(db, null, 2)); fs.renameSync(FILE + '.tmp', FILE); };
@@ -55,7 +55,8 @@ app.use(cookieSession({
 }));
 
 const me = req => req.session.user || null;
-const isAdmin = u => !!u && ADMINS.includes(u.id);
+const isOwner = u => !!u && ADMINS.includes(u.id);
+const isAdmin = u => !!u && (isOwner(u) || db.staff.includes(u.id));
 const needUser = (req, res, next) => me(req) ? next() : res.status(401).json({ error: 'Sign in with Discord first.' });
 const needAdmin = (req, res, next) => isAdmin(me(req)) ? next() : res.status(403).json({ error: 'Admins only.' });
 
@@ -158,7 +159,7 @@ app.post('/api/support', needUser, (req, res) => {
 // ---------- Admin API ----------
 const admin = express.Router();
 admin.use(needAdmin);
-admin.get('/data', (req, res) => res.json({ apps: db.apps, submissions: db.submissions, orders: db.orders, tickets: db.tickets }));
+admin.get('/data', (req, res) => res.json({ apps: db.apps, submissions: db.submissions, orders: db.orders, tickets: db.tickets, staff: db.staff, owners: ADMINS, owner: isOwner(me(req)) }));
 
 function cleanApp(b) {
   const title = str(b.title, 80);
@@ -193,6 +194,14 @@ admin.post('/tickets/:id', (req, res) => {
   const t = db.tickets.find(x => x.id === req.params.id); if (!t) return res.status(404).json({ error: 'Not found.' });
   t.closed = !!req.body.closed; save(); res.json(t);
 });
+const needOwner = (req, res, next) => isOwner(me(req)) ? next() : res.status(403).json({ error: 'Only the owner can change staff.' });
+admin.post('/staff', needOwner, (req, res) => {
+  const id = str(req.body.id, 25);
+  if (!/^\d{17,20}$/.test(id)) return res.status(400).json({ error: 'Enter a Discord user ID (17-20 digits).' });
+  if (!db.staff.includes(id) && !ADMINS.includes(id)) { db.staff.push(id); save(); }
+  res.json({ ok: true });
+});
+admin.delete('/staff/:id', needOwner, (req, res) => { db.staff = db.staff.filter(x => x !== req.params.id); save(); res.json({ ok: true }); });
 admin.put('/ranks/:id', (req, res) => {
   const r = db.ranks.find(x => x.id === req.params.id); if (!r) return res.status(404).json({ error: 'Not found.' });
   const price = Number(req.body.price);
