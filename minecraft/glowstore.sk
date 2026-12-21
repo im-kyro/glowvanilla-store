@@ -1,7 +1,7 @@
 # GlowVanilla store -> LuckPerms. Needs Skript + skript-reflect.
 options:
     url: https://glowvanilla-store.onrender.com
-    key: 74007400
+    key: PASTE_MC_API_KEY_HERE
 
 import:
     java.net.URI
