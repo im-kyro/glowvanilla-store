@@ -3,7 +3,7 @@
 <main class="page"><div class="wrap">
  <h1 style="font-size:clamp(2rem,5vw,3rem)">Staff Panel</h1>
  <div class="tabs" role="tablist" id="tabs">
-  <button role="tab" data-t="subs">Submissions</button><button role="tab" data-t="apps">Applications</button><button role="tab" data-t="orders">Orders</button><button role="tab" data-t="ranks">Ranks</button>
+  <button role="tab" data-t="subs">Submissions</button><button role="tab" data-t="apps">Applications</button><button role="tab" data-t="orders">Orders</button><button role="tab" data-t="tickets">Support</button><button role="tab" data-t="ranks">Ranks</button>
  </div>
  <div id="view"></div>
 </div></main>
@@ -15,7 +15,7 @@ const view=$('#view');
 async function load(){D=await api('/api/admin/data');RANKS=await api('/api/ranks');render()}
 function render(){
  $$('#tabs button').forEach(b=>b.setAttribute('aria-selected',b.dataset.t===tab));
- ({subs:rSubs,apps:rApps,orders:rOrders,ranks:rRanks})[tab]();
+ ({subs:rSubs,apps:rApps,orders:rOrders,tickets:rTickets,ranks:rRanks})[tab]();
 }
 $('#tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(b){tab=b.dataset.t;editing=null;render()}});
 const run=async(fn,ok)=>{try{await fn();if(ok)toast(ok);await load()}catch(e){toast(e.message,true)}};
@@ -79,6 +79,15 @@ function rOrders(){
 view.addEventListener('click',e=>{const b=e.target.closest('[data-ful]');if(b)run(()=>api('/api/admin/orders/'+b.dataset.ful,'POST',{fulfilled:b.dataset.v==='true'}),'Order updated')});
 
 view.addEventListener('click',e=>{const b=e.target.closest('[data-paid]');if(b)run(()=>api('/api/admin/orders/'+b.dataset.paid,'POST',{paid:b.dataset.v==='true'}),'Order updated')});
+
+/* ---- Support ---- */
+function rTickets(){
+ const list=[...(D.tickets||[])].sort((a,b)=>a.closed-b.closed||b.createdAt-a.createdAt);
+ view.innerHTML=`<div class="list">${list.length?list.map(t=>`<div class="item"><header><div><h3 style="margin:0">${esc(t.type)}: ${esc(t.mcName)}</h3>
+ <span class="muted">${esc(t.version)} | ${esc(t.username)} (ID ${esc(t.userId)}) | ${when(t.createdAt)}</span></div><span class="pill ${t.closed?'accepted':'pending'}">${t.closed?'Closed':'Open'}</span></header>
+ <p style="white-space:pre-wrap">${esc(t.message)}</p><div class="row"><button class="btn sm" data-tk="${t.id}" data-v="${!t.closed}">${t.closed?'Reopen':'Close'}</button></div></div>`).join(''):'<div class="empty">No support requests.</div>'}</div>`;
+}
+view.addEventListener('click',e=>{const b=e.target.closest('[data-tk]');if(b)run(()=>api('/api/admin/tickets/'+b.dataset.tk,'POST',{closed:b.dataset.v==='true'}),'Updated')});
 
 /* ---- Ranks ---- */
 function rRanks(){

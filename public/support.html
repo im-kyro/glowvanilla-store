@@ -1,0 +1,25 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="/logo.webp"><link rel="stylesheet" href="/style.css"><title>Support | GlowVanilla</title></head>
+<body><header class="nav" id="nav"></header>
+<main class="page"><div class="wrap">
+ <h1 style="font-size:clamp(2rem,5vw,3.2rem)">Support</h1>
+ <p class="muted">Pick a topic and fill in every field. Sign in first so we know who you are.</p>
+ <div class="item">
+  <label for="type">Topic</label><select id="type"><option>Reporting</option><option>General Support</option><option>Other</option></select>
+  <label for="ver">Your version</label><input id="ver" maxlength="40" placeholder="Example: Java 1.21 or Bedrock">
+  <label for="mc">Minecraft username</label><input id="mc" maxlength="20">
+  <label for="msg">What do you need help with?</label><textarea id="msg" maxlength="2000"></textarea>
+  <p class="err" id="err" role="alert"></p>
+  <div class="row"><button class="btn primary" id="send">Contact staff</button></div>
+ </div>
+</div></main>
+<script src="/app.js"></script>
+<script>
+boot('support');
+$('#send').onclick=async()=>{
+ if(!ME){location.href=loginUrl();return}
+ const btn=$('#send');btn.disabled=true;$('#err').textContent='';
+ try{await api('/api/support','POST',{type:$('#type').value,version:$('#ver').value,mcName:$('#mc').value,message:$('#msg').value});
+  $('#msg').value='';toast('Sent to staff')}
+ catch(e){$('#err').textContent=e.message}finally{btn.disabled=false}
+};
+</script></body></html>

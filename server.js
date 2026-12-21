@@ -21,7 +21,7 @@ const defaults = {
     { id: 'mvp', name: 'MVP', price: 5.99, color: '#7ec8f5', tagline: 'More room to trade and sell.', perks: ['40 Auction Slots (20 more)', 'Order & Auction expiration never ends', '40 Order Slots (20 more)', 'MVP tag in-game', '/nick'] },
     { id: 'mvpplus', name: 'MVP+', price: 9.99, color: '#f5c451', tagline: 'The full GlowVanilla experience.', perks: ['60 Auction Slots (40 more)', 'Order & Auction expiration never ends', '60 Order Slots (40 more)', 'MVP+ tag in-game', '/nick with colors', 'Priority support tickets', 'Early access to new features and events'] }
   ],
-  apps: [], submissions: [], orders: []
+  apps: [], submissions: [], orders: [], tickets: []
 };
 let db = fs.existsSync(FILE) ? { ...defaults, ...JSON.parse(fs.readFileSync(FILE, 'utf8')) } : defaults;
 const save = () => { fs.writeFileSync(FILE + '.tmp', JSON.stringify(db, null, 2)); fs.renameSync(FILE + '.tmp', FILE); };
@@ -144,10 +144,21 @@ app.post('/api/checkout', needUser, (req, res) => {
   res.json({ ok: true, orderId: order.id, url: env.STORE_URL || null });
 });
 
+app.post('/api/support', needUser, (req, res) => {
+  const type = str(req.body.type, 30), version = str(req.body.version, 40), mcName = str(req.body.mcName, 20), message = str(req.body.message, 2000);
+  if (!['Reporting', 'General Support', 'Other'].includes(type)) return res.status(400).json({ error: 'Pick a topic.' });
+  if (!version || !mcName || !message) return res.status(400).json({ error: 'Fill in your version, Minecraft username and what you need help with.' });
+  const u = me(req);
+  if (db.tickets.filter(t => t.userId === u.id && !t.closed).length >= 3) return res.status(429).json({ error: 'You already have 3 open requests.' });
+  db.tickets.push({ id: uid(), type, version, mcName, message, userId: u.id, username: u.username, closed: false, createdAt: Date.now() }); save();
+  notify(`New **${type}** request from **${u.username}** (${mcName}). Review it at ${BASE_URL}/admin`);
+  res.json({ ok: true });
+});
+
 // ---------- Admin API ----------
 const admin = express.Router();
 admin.use(needAdmin);
-admin.get('/data', (req, res) => res.json({ apps: db.apps, submissions: db.submissions, orders: db.orders }));
+admin.get('/data', (req, res) => res.json({ apps: db.apps, submissions: db.submissions, orders: db.orders, tickets: db.tickets }));
 
 function cleanApp(b) {
   const title = str(b.title, 80);
@@ -177,6 +188,10 @@ admin.post('/submissions/:id', async (req, res) => {
 admin.post('/orders/:id', (req, res) => {
   const o = db.orders.find(x => x.id === req.params.id); if (!o) return res.status(404).json({ error: 'Not found.' });
   if ('paid' in req.body) o.paid = !!req.body.paid; if ('fulfilled' in req.body) o.fulfilled = !!req.body.fulfilled; save(); res.json(o);
+});
+admin.post('/tickets/:id', (req, res) => {
+  const t = db.tickets.find(x => x.id === req.params.id); if (!t) return res.status(404).json({ error: 'Not found.' });
+  t.closed = !!req.body.closed; save(); res.json(t);
 });
 admin.put('/ranks/:id', (req, res) => {
   const r = db.ranks.find(x => x.id === req.params.id); if (!r) return res.status(404).json({ error: 'Not found.' });

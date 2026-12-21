@@ -17,24 +17,26 @@ function toast(msg, bad) {
 const avatar = u => u.avatar ? `https://cdn.discordapp.com/avatars/${u.id}/${u.avatar}.png?size=64` : `https://cdn.discordapp.com/embed/avatars/${Number((BigInt(u.id) >> 22n) % 6n)}.png`;
 const money = n => '$' + (+n).toFixed(2);
 
-/* ---------- Minecraft-style click sound (synthesized, no audio files) ---------- */
+/* ---------- Dirt-style crunch (synthesized) + optional music (public/music.mp3) ---------- */
 let AC = null, MUTED = false;
 try { MUTED = localStorage.getItem('gvmute') === '1'; } catch {}
+const music = new Audio('/music.mp3'); music.loop = true; music.volume = .25;
+const playMusic = () => { if (!MUTED) music.play().catch(() => {}); };
 function clickSound() {
   if (MUTED) return;
   try {
     AC = AC || new (window.AudioContext || window.webkitAudioContext)();
-    const t = AC.currentTime, o = AC.createOscillator(), g = AC.createGain();
-    o.type = 'square'; o.frequency.setValueAtTime(1500, t); o.frequency.exponentialRampToValueAtTime(380, t + .05);
-    g.gain.setValueAtTime(.1, t); g.gain.exponentialRampToValueAtTime(.001, t + .07);
-    o.connect(g).connect(AC.destination); o.start(t); o.stop(t + .08);
-    const b = AC.createBuffer(1, Math.floor(AC.sampleRate * .04), AC.sampleRate), d = b.getChannelData(0);
-    for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / d.length);
-    const s = AC.createBufferSource(), f = AC.createBiquadFilter(), h = AC.createGain();
-    s.buffer = b; f.type = 'bandpass'; f.frequency.value = 2200; h.gain.value = .22;
-    s.connect(f).connect(h).connect(AC.destination); s.start(t);
+    for (let n = 0; n < 4; n++) {
+      const t = AC.currentTime + n * .035, len = Math.floor(AC.sampleRate * .06);
+      const b = AC.createBuffer(1, len, AC.sampleRate), d = b.getChannelData(0);
+      for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len) ** 2;
+      const s = AC.createBufferSource(), f = AC.createBiquadFilter(), g = AC.createGain();
+      s.buffer = b; f.type = 'lowpass'; f.frequency.value = 700 + Math.random() * 900; g.gain.value = .5 - n * .08;
+      s.connect(f).connect(g).connect(AC.destination); s.start(t);
+    }
   } catch {}
 }
+document.addEventListener('pointerdown', playMusic);
 document.addEventListener('pointerdown', e => { if (e.target.closest('button,.btn,nav a,.brand')) clickSound(); }, true);
 
 /* ---------- Background video ---------- */
@@ -59,7 +61,7 @@ async function boot(page) {
   const link = (href, label, key) => `<a href="${href}" ${key === page ? 'aria-current="page"' : ''}>${label}</a>`;
   $('#nav').innerHTML = `<div class="wrap">
     <a class="brand" href="/"><img src="/logo.webp" alt="">GlowVanilla</a>
-    <nav aria-label="Main">${link('/', 'Home', 'home')}${link('/store', 'Store', 'store')}${link('/apply', 'Applications', 'apply')}<a href="#" data-discord>Discord</a></nav>
+    <nav aria-label="Main">${link('/', 'Home', 'home')}${link('/store', 'Store', 'store')}${link('/apply', 'Applications', 'apply')}${link('/support', 'Support', 'support')}<a href="#" data-discord>Discord</a></nav>
     <div class="navend">
       ${ME?.admin ? `<a class="btn sm staff" href="/admin" ${page === 'admin' ? 'aria-current="page"' : ''}>Staff Panel</a>` : ''}
       ${ME ? `<span class="user"><img src="${avatar(ME)}" alt=""><span class="uname">${esc(ME.username)}</span><button class="btn sm" id="out">Sign out</button></span>`
@@ -72,7 +74,7 @@ async function boot(page) {
   if (!$('#snd')) {
     const b = document.createElement('button'); b.id = 'snd'; b.className = 'btn sm';
     const paint = () => { b.textContent = MUTED ? 'Sound off' : 'Sound on'; b.setAttribute('aria-pressed', String(!MUTED)); };
-    b.onclick = () => { MUTED = !MUTED; try { localStorage.setItem('gvmute', MUTED ? '1' : '0'); } catch {} paint(); };
+    b.onclick = () => { MUTED = !MUTED; MUTED ? music.pause() : playMusic(); try { localStorage.setItem('gvmute', MUTED ? '1' : '0'); } catch {} paint(); };
     paint(); document.body.append(b);
   }
 }
