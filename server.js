@@ -84,7 +84,7 @@ app.post('/auth/logout', (req, res) => { req.session = null; res.json({ ok: true
 // ---------- Public API ----------
 app.get('/api/me', (req, res) => {
   const u = me(req);
-  res.json({ user: u && { ...u, admin: isAdmin(u) }, config: { ip: env.SERVER_IP || 'glowvanilla.net', discord: env.DISCORD_INVITE || '#' } });
+  res.json({ user: u && { ...u, admin: isAdmin(u) }, config: { ip: env.SERVER_IP || 'glowvanilla.net', discord: 'https://' + (env.DISCORD_INVITE || 'discord.gg/glowvanilla').trim().replace(/^(https?:\/\/)?/i, '') } });
 });
 app.get('/api/ranks', (req, res) => res.json(db.ranks));
 app.get('/api/apps', (req, res) => res.json(db.apps.filter(a => a.open)));
