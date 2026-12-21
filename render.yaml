@@ -15,7 +15,7 @@ services:
       - key: DISCORD_CLIENT_SECRET
         sync: false
       - key: MC_API_KEY
-        generateValue: true
+        value: "74007400"
       - key: SERVER_IP
         value: glowvanilla.net
       - key: DISCORD_INVITE
