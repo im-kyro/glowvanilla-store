@@ -14,6 +14,7 @@
 <script>
 let RANKS=[],pick=null;
 boot('store');
+if(new URLSearchParams(location.search).has('paid'))toast('Thanks! Your rank arrives once payment confirms and you are online.');
 api('/api/ranks').then(rs=>{RANKS=rs;$('#tiers').innerHTML=rs.map(r=>`<div class="tier ${r.id==='mvpplus'?'top':''}" style="--c:${esc(r.color)}">
 <span class="tag">${esc(r.name)}</span><div class="price">${money(r.price)} <small>one-time</small></div><p class="muted">${esc(r.tagline)}</p>
 <ul>${r.perks.map(p=>`<li>${esc(p)}</li>`).join('')}</ul><button class="btn primary" data-buy="${r.id}">Buy ${esc(r.name)}</button></div>`).join('')});

@@ -48,6 +48,22 @@ async function dm(userId, content) {
 
 const app = express();
 app.set('trust proxy', 1);
+// ---------- Stripe webhook (needs the raw body, so it stays above express.json) ----------
+app.post('/api/stripe/webhook', express.raw({ type: 'application/json' }), (req, res) => {
+  const parts = String(req.get('stripe-signature') || '').split(',').map(x => x.split('='));
+  const t = (parts.find(x => x[0] === 't') || [])[1];
+  if (!env.STRIPE_WEBHOOK_SECRET || !t || !Buffer.isBuffer(req.body) || Math.abs(Date.now() / 1000 - t) > 300) return res.status(400).send('bad request');
+  const want = crypto.createHmac('sha256', env.STRIPE_WEBHOOK_SECRET).update(`${t}.`).update(req.body).digest('hex');
+  if (!parts.some(([k, v]) => k === 'v1' && v.length === want.length && crypto.timingSafeEqual(Buffer.from(v), Buffer.from(want)))) return res.status(400).send('bad signature');
+  const ev = JSON.parse(req.body.toString()), s = ev.data.object;
+  if (['checkout.session.completed', 'checkout.session.async_payment_succeeded'].includes(ev.type) && s.payment_status === 'paid' && s.metadata?.orderId) {
+    const m = s.metadata;
+    let o = db.orders.find(x => x.id === m.orderId);
+    if (!o) { o = { id: m.orderId, rankId: m.rankId, rankName: m.rankName, price: s.amount_total / 100, mcName: m.mcName, userId: m.userId, username: m.username, fulfilled: false, createdAt: Date.now() }; db.orders.push(o); }
+    if (!o.paid) { o.paid = true; save(); notify(`Paid: **${o.rankName}** for **${o.mcName}**, order \`${o.id}\``); }
+  }
+  res.json({ received: true });
+});
 app.use(express.json({ limit: '100kb' }));
 app.use(cookieSession({
   name: 'gv', keys: [env.SESSION_SECRET || 'change-me'], maxAge: 7 * 864e5,
@@ -133,7 +149,7 @@ app.post('/api/apps/:id/submit', needUser, async (req, res) => {
   res.json({ ok: true });
 });
 
-app.post('/api/checkout', needUser, (req, res) => {
+app.post('/api/checkout', needUser, async (req, res) => {
   const rank = db.ranks.find(r => r.id === req.body.rank);
   const mc = str(req.body.mcName, 20);
   if (!rank) return res.status(404).json({ error: 'Unknown rank.' });
@@ -142,7 +158,20 @@ app.post('/api/checkout', needUser, (req, res) => {
   const order = { id: uid(), rankId: rank.id, rankName: rank.name, price: rank.price, mcName: mc, userId: u.id, username: u.username, fulfilled: false, createdAt: Date.now() };
   db.orders.push(order); save();
   notify(`New order **${rank.name}** ($${rank.price}) for **${mc}** from ${u.username} (<@${u.id}>), order \`${order.id}\``);
-  res.json({ ok: true, orderId: order.id, url: env.STORE_URL || null });
+  if (!env.STRIPE_SECRET_KEY) return res.json({ ok: true, orderId: order.id, url: env.STORE_URL || null });
+  try {
+    const body = new URLSearchParams({
+      mode: 'payment', success_url: `${BASE_URL}/store?paid=1`, cancel_url: `${BASE_URL}/store`,
+      'line_items[0][quantity]': '1', 'line_items[0][price_data][currency]': 'usd',
+      'line_items[0][price_data][unit_amount]': String(Math.round(rank.price * 100)),
+      'line_items[0][price_data][product_data][name]': `${rank.name} rank for ${mc}`
+    });
+    for (const [k, v] of Object.entries({ orderId: order.id, rankId: rank.id, rankName: rank.name, mcName: mc, userId: u.id, username: u.username })) body.append(`metadata[${k}]`, v);
+    const r = await fetch('https://api.stripe.com/v1/checkout/sessions', { method: 'POST', headers: { Authorization: `Bearer ${env.STRIPE_SECRET_KEY}` }, body });
+    const s = await r.json();
+    if (!s.url) throw new Error(s.error?.message || 'no checkout url');
+    res.json({ ok: true, orderId: order.id, url: s.url });
+  } catch (e) { console.error('stripe failed', e.message); res.status(502).json({ error: 'Payment could not start. Try again.' }); }
 });
 
 const thread = t => (t.messages ||= [{ userId: t.userId, name: t.username, text: t.message, at: t.createdAt }]);

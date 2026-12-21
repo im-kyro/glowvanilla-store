@@ -32,7 +32,7 @@ async function refresh(){
  if(!ME)return;
  tickets=await api('/api/support');
  const n=tickets.reduce((s,t)=>s+t.messages.filter(m=>m.userId!==ME.id).length,0);
- if(!first&&n>total){toast('New support message');clickSound()}
+ if(!first&&n>total){toast('New support message')}
  total=n;first=false;paint();
 }
 async function poll(){try{await refresh()}catch{}setTimeout(poll,3000)}
