@@ -5,7 +5,8 @@ const path = require('path');
 const crypto = require('crypto');
 
 const env = process.env;
-let rawBase = (env.BASE_URL || env.RENDER_EXTERNAL_URL || 'http://localhost:3000').replace(/["'\s]/g, '');
+let rawBase = (env.BASE_URL || '').replace(/["'\s]/g, '');
+if (/^(https?:\/*)?$/i.test(rawBase)) rawBase = env.RENDER_EXTERNAL_URL || 'http://localhost:3000';
 if (!/^https?:\/\//i.test(rawBase)) rawBase = 'https://' + rawBase;
 const BASE_URL = new URL(rawBase).origin;
 console.log('Discord redirect URL:', `${BASE_URL}/auth/callback`);
