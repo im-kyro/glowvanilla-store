@@ -1,0 +1,176 @@
+const express = require('express');
+const cookieSession = require('cookie-session');
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
+
+const env = process.env;
+const BASE_URL = (env.BASE_URL || 'http://localhost:3000').replace(/\/$/, '');
+const ADMINS = [...new Set([...require('./config').staffIds, ...(env.ADMIN_IDS || '').split(',')].map(s => String(s).trim()).filter(Boolean))];
+const DATA_DIR = env.DATA_DIR || './data';
+fs.mkdirSync(DATA_DIR, { recursive: true });
+const FILE = path.join(DATA_DIR, 'db.json');
+
+const defaults = {
+  ranks: [
+    { id: 'vip', name: 'VIP', price: 2.99, color: '#8fe3a8', tagline: 'Start with a little extra.', perks: ['30 Auction Slots (10 more)', 'Order expiration never ends', '30 Order Slots (10 more)', 'VIP tag in-game & role in Discord'] },
+    { id: 'mvp', name: 'MVP', price: 5.99, color: '#7ec8f5', tagline: 'More room to trade and sell.', perks: ['40 Auction Slots (20 more)', 'Order & Auction expiration never ends', '40 Order Slots (20 more)', 'MVP tag in-game & role in Discord', '/nick'] },
+    { id: 'mvpplus', name: 'MVP+', price: 9.99, color: '#f5c451', tagline: 'The full GlowVanilla experience.', perks: ['60 Auction Slots (40 more)', 'Order & Auction expiration never ends', '60 Order Slots (40 more)', 'MVP+ tag in-game & role in Discord', '/nick with colors', 'Priority support tickets', 'Early access to new features and events'] }
+  ],
+  apps: [], submissions: [], orders: []
+};
+let db = fs.existsSync(FILE) ? { ...defaults, ...JSON.parse(fs.readFileSync(FILE, 'utf8')) } : defaults;
+const save = () => { fs.writeFileSync(FILE + '.tmp', JSON.stringify(db, null, 2)); fs.renameSync(FILE + '.tmp', FILE); };
+if (db.rv !== 2) { db.ranks = defaults.ranks; db.rv = 2; }
+save();
+
+const uid = () => crypto.randomBytes(6).toString('hex');
+const str = (v, n) => String(v ?? '').trim().slice(0, n);
+
+async function notify(content) {
+  if (!env.WEBHOOK_URL) return;
+  try {
+    await fetch(env.WEBHOOK_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ content: content.slice(0, 1900), allowed_mentions: { parse: [] } }) });
+  } catch (e) { console.error('webhook failed', e.message); }
+}
+async function dm(userId, content) {
+  if (!env.BOT_TOKEN) return;
+  const h = { Authorization: `Bot ${env.BOT_TOKEN}`, 'Content-Type': 'application/json' };
+  try {
+    const ch = await (await fetch('https://discord.com/api/v10/users/@me/channels', { method: 'POST', headers: h, body: JSON.stringify({ recipient_id: userId }) })).json();
+    if (ch.id) await fetch(`https://discord.com/api/v10/channels/${ch.id}/messages`, { method: 'POST', headers: h, body: JSON.stringify({ content }) });
+  } catch (e) { console.error('dm failed', e.message); }
+}
+
+const app = express();
+app.set('trust proxy', 1);
+app.use(express.json({ limit: '100kb' }));
+app.use(cookieSession({
+  name: 'gv', keys: [env.SESSION_SECRET || 'change-me'], maxAge: 7 * 864e5,
+  sameSite: 'lax', httpOnly: true, secure: BASE_URL.startsWith('https')
+}));
+
+const me = req => req.session.user || null;
+const isAdmin = u => !!u && ADMINS.includes(u.id);
+const needUser = (req, res, next) => me(req) ? next() : res.status(401).json({ error: 'Sign in with Discord first.' });
+const needAdmin = (req, res, next) => isAdmin(me(req)) ? next() : res.status(403).json({ error: 'Admins only.' });
+
+// ---------- Discord sign-in ----------
+app.get('/auth/login', (req, res) => {
+  const state = crypto.randomBytes(16).toString('hex');
+  req.session.state = state;
+  req.session.next = /^\/[a-z]*(\.html)?$/i.test(req.query.next || '') ? req.query.next : '/';
+  const q = new URLSearchParams({ client_id: env.DISCORD_CLIENT_ID || '', redirect_uri: `${BASE_URL}/auth/callback`, response_type: 'code', scope: 'identify', state, prompt: 'none' });
+  res.redirect(`https://discord.com/oauth2/authorize?${q}`);
+});
+app.get('/auth/callback', async (req, res) => {
+  const { code, state } = req.query;
+  if (!code || !state || state !== req.session.state) return res.status(400).send('Sign-in expired. Go back and try again.');
+  try {
+    const tok = await (await fetch('https://discord.com/api/v10/oauth2/token', {
+      method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ client_id: env.DISCORD_CLIENT_ID, client_secret: env.DISCORD_CLIENT_SECRET, grant_type: 'authorization_code', code, redirect_uri: `${BASE_URL}/auth/callback` })
+    })).json();
+    if (!tok.access_token) throw new Error('no token');
+    const u = await (await fetch('https://discord.com/api/v10/users/@me', { headers: { Authorization: `Bearer ${tok.access_token}` } })).json();
+    if (!u.id) throw new Error('no user');
+    const next = req.session.next || '/';
+    req.session = { user: { id: u.id, username: u.global_name || u.username, handle: u.username, avatar: u.avatar } };
+    res.redirect(next);
+  } catch (e) { res.status(500).send('Discord sign-in failed. Check the client ID, secret and redirect URI.'); }
+});
+app.post('/auth/logout', (req, res) => { req.session = null; res.json({ ok: true }); });
+
+// ---------- Public API ----------
+app.get('/api/me', (req, res) => {
+  const u = me(req);
+  res.json({ user: u && { ...u, admin: isAdmin(u) }, config: { ip: env.SERVER_IP || 'glowvanilla.net', discord: env.DISCORD_INVITE || '#' } });
+});
+app.get('/api/ranks', (req, res) => res.json(db.ranks));
+app.get('/api/apps', (req, res) => res.json(db.apps.filter(a => a.open)));
+app.get('/api/my-submissions', needUser, (req, res) =>
+  res.json(db.submissions.filter(s => s.userId === me(req).id).map(({ id, appId, appTitle, status, note, createdAt }) => ({ id, appId, appTitle, status, note, createdAt }))));
+
+app.post('/api/apps/:id/submit', needUser, async (req, res) => {
+  const a = db.apps.find(x => x.id === req.params.id && x.open);
+  if (!a) return res.status(404).json({ error: 'This application is closed or no longer exists.' });
+  const u = me(req);
+  if (db.submissions.some(s => s.appId === a.id && s.userId === u.id && s.status !== 'denied'))
+    return res.status(409).json({ error: 'You already have a pending or accepted submission for this application.' });
+  const given = Array.isArray(req.body.answers) ? req.body.answers : [];
+  const answers = [];
+  for (let i = 0; i < a.questions.length; i++) {
+    const v = str(given[i], 2000), q = a.questions[i];
+    if (q.required && !v) return res.status(400).json({ error: `Answer required: ${q.label}` });
+    answers.push({ q: q.label, a: v });
+  }
+  const sub = { id: uid(), appId: a.id, appTitle: a.title, userId: u.id, username: u.username, handle: u.handle, avatar: u.avatar, answers, status: 'pending', note: '', createdAt: Date.now() };
+  db.submissions.push(sub); save();
+  notify(`New **${a.title}** application from **${u.username}** (<@${u.id}>). Review it at ${BASE_URL}/admin`);
+  res.json({ ok: true });
+});
+
+app.post('/api/checkout', needUser, (req, res) => {
+  const rank = db.ranks.find(r => r.id === req.body.rank);
+  const mc = str(req.body.mcName, 20);
+  if (!rank) return res.status(404).json({ error: 'Unknown rank.' });
+  if (!/^[A-Za-z0-9_.]{3,20}$/.test(mc)) return res.status(400).json({ error: 'Enter your exact Minecraft username (3-20 letters, numbers, _ or .).' });
+  const u = me(req);
+  const order = { id: uid(), rankId: rank.id, rankName: rank.name, price: rank.price, mcName: mc, userId: u.id, username: u.username, fulfilled: false, createdAt: Date.now() };
+  db.orders.push(order); save();
+  notify(`New order **${rank.name}** ($${rank.price}) for **${mc}** from ${u.username} (<@${u.id}>), order \`${order.id}\``);
+  res.json({ ok: true, orderId: order.id, url: env.STORE_URL || null });
+});
+
+// ---------- Admin API ----------
+const admin = express.Router();
+admin.use(needAdmin);
+admin.get('/data', (req, res) => res.json({ apps: db.apps, submissions: db.submissions, orders: db.orders }));
+
+function cleanApp(b) {
+  const title = str(b.title, 80);
+  if (!title) return { error: 'Give the application a title.' };
+  const questions = (Array.isArray(b.questions) ? b.questions : []).slice(0, 30)
+    .map(q => ({ label: str(q.label, 200), type: q.type === 'long' ? 'long' : 'short', required: !!q.required })).filter(q => q.label);
+  if (!questions.length) return { error: 'Add at least one question.' };
+  return { title, description: str(b.description, 1000), open: !!b.open, questions };
+}
+admin.post('/apps', (req, res) => {
+  const c = cleanApp(req.body); if (c.error) return res.status(400).json(c);
+  const a = { id: uid(), createdAt: Date.now(), ...c }; db.apps.push(a); save(); res.json(a);
+});
+admin.put('/apps/:id', (req, res) => {
+  const a = db.apps.find(x => x.id === req.params.id); if (!a) return res.status(404).json({ error: 'Not found.' });
+  const c = cleanApp(req.body); if (c.error) return res.status(400).json(c);
+  Object.assign(a, c); save(); res.json(a);
+});
+admin.delete('/apps/:id', (req, res) => { db.apps = db.apps.filter(x => x.id !== req.params.id); save(); res.json({ ok: true }); });
+admin.post('/submissions/:id', async (req, res) => {
+  const s = db.submissions.find(x => x.id === req.params.id); if (!s) return res.status(404).json({ error: 'Not found.' });
+  if (!['accepted', 'denied', 'pending'].includes(req.body.status)) return res.status(400).json({ error: 'Bad status.' });
+  s.status = req.body.status; s.note = str(req.body.note, 500); s.reviewedBy = me(req).username; save();
+  if (s.status !== 'pending') dm(s.userId, `Your **${s.appTitle}** application on GlowVanilla was **${s.status}**.${s.note ? `\n> ${s.note}` : ''}`);
+  res.json(s);
+});
+admin.post('/orders/:id', (req, res) => {
+  const o = db.orders.find(x => x.id === req.params.id); if (!o) return res.status(404).json({ error: 'Not found.' });
+  o.fulfilled = !!req.body.fulfilled; save(); res.json(o);
+});
+admin.put('/ranks/:id', (req, res) => {
+  const r = db.ranks.find(x => x.id === req.params.id); if (!r) return res.status(404).json({ error: 'Not found.' });
+  const price = Number(req.body.price);
+  if (!(price >= 0 && price < 10000)) return res.status(400).json({ error: 'Enter a valid price.' });
+  r.price = price; r.tagline = str(req.body.tagline, 120);
+  r.perks = (Array.isArray(req.body.perks) ? req.body.perks : []).map(p => str(p, 120)).filter(Boolean).slice(0, 20);
+  save(); res.json(r);
+});
+app.use('/api/admin', admin);
+
+// ---------- Pages ----------
+app.get('/admin', (req, res) => {
+  if (isAdmin(me(req))) return res.sendFile(path.join(__dirname, 'public/admin.html'));
+  if (me(req)) return res.status(403).send('Your Discord account is not on the staff list.');
+  res.redirect('/auth/login?next=/admin');
+});
+app.use(express.static(path.join(__dirname, 'public'), { extensions: ['html'] }));
+app.listen(env.PORT || 3000, () => console.log('GlowVanilla store on', env.PORT || 3000));

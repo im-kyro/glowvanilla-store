@@ -1,0 +1,39 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="/logo.webp"><link rel="stylesheet" href="/style.css"><title>GlowVanilla: Minecraft survival server</title>
+<meta name="description" content="GlowVanilla is a vanilla Minecraft survival server. Get a rank, join the staff team, play on Java or Bedrock, any version."></head>
+<body><header class="nav" id="nav"></header>
+<main>
+<section class="hero"><div class="wrap">
+ <div>
+  <h1>Vanilla survival, with a little more glow.</h1>
+  <p class="lead">GlowVanilla keeps Minecraft the way you remember it, then adds the community, events and rewards that make it worth logging in every day.</p>
+  <div class="ip"><span data-ip>glowvanilla.net</span><button class="btn sm" id="copy">Copy IP</button></div>
+  <div class="row" style="margin-top:.9rem"><span class="pill">Java</span><span class="pill">Bedrock</span><span class="pill">All versions</span></div>
+  <div class="row"><a class="btn primary" href="/store">Browse ranks</a><a class="btn" href="/apply">Apply for staff</a><a class="btn" data-discord href="#">Join our Discord</a></div>
+ </div>
+ <div class="art"><img src="/logo.webp" alt="GlowVanilla logo: an end crystal beside a glowstone block"></div>
+</div></section>
+
+<section class="block"><div class="wrap">
+ <h2>Pick a rank</h2><p class="muted">Ranks support the server and unlock cosmetics and conveniences. Nothing here gives a combat advantage.</p>
+ <div class="tiers" id="tiers"></div>
+ <div class="row"><a class="btn primary" href="/store">Go to the store</a></div>
+</div></section>
+
+<section class="block"><div class="wrap">
+ <h2>Get in the game</h2>
+ <ol class="steps" style="padding:0">
+  <li><h3>Open Minecraft</h3><p>Java or Bedrock, any version works. Add the server from the Multiplayer or Servers menu.</p></li>
+  <li><h3>Join the server</h3><p>Connect to <b data-ip>glowvanilla.net</b> and link your Discord with /link.</p></li>
+  <li><h3>Earn and invite</h3><p>Invite friends in Discord to earn in-game rewards.</p></li>
+ </ol>
+</div></section>
+</main>
+<footer><div class="wrap">GlowVanilla is not affiliated with Mojang or Microsoft.</div></footer>
+<script src="/app.js"></script>
+<script>
+boot('home');
+(()=>{const a=document.querySelector('.art');if(!a||matchMedia('(prefers-reduced-motion:reduce)').matches)return;
+for(let i=0;i<16;i++){const s=document.createElement('span');s.className='sparkle';const t=Math.random()*6.28,r=38+Math.random()*12;
+s.style.cssText=`left:${50+Math.cos(t)*r}%;top:${50+Math.sin(t)*r}%;--d:${(Math.random()*4).toFixed(2)}s;--t:${(2.5+Math.random()*3).toFixed(2)}s;--z:${(6+Math.random()*10).toFixed(0)}px;--c:${i%3?'#f5c451':'#b982e6'}`;a.append(s)}})();
+api('/api/ranks').then(rs=>{$('#tiers').innerHTML=rs.map(r=>`<div class="tier ${r.id==='mvpplus'?'top':''}" style="--c:${esc(r.color)}"><span class="tag">${esc(r.name)}</span><div class="price">${money(r.price)}</div><p class="muted">${esc(r.tagline)}</p></div>`).join('')}).catch(()=>{});
+</script></body></html>

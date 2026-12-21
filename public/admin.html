@@ -1,0 +1,93 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="/logo.webp"><link rel="stylesheet" href="/style.css"><title>Staff Panel | GlowVanilla</title><meta name="robots" content="noindex"></head>
+<body><header class="nav" id="nav"></header>
+<main class="page"><div class="wrap">
+ <h1 style="font-size:clamp(2rem,5vw,3rem)">Staff Panel</h1>
+ <div class="tabs" role="tablist" id="tabs">
+  <button role="tab" data-t="subs">Submissions</button><button role="tab" data-t="apps">Applications</button><button role="tab" data-t="orders">Orders</button><button role="tab" data-t="ranks">Ranks</button>
+ </div>
+ <div id="view"></div>
+</div></main>
+<script src="/app.js"></script>
+<script>
+let D={apps:[],submissions:[],orders:[]},RANKS=[],tab='subs',editing=null,filter='pending';
+const view=$('#view');
+
+async function load(){D=await api('/api/admin/data');RANKS=await api('/api/ranks');render()}
+function render(){
+ $$('#tabs button').forEach(b=>b.setAttribute('aria-selected',b.dataset.t===tab));
+ ({subs:rSubs,apps:rApps,orders:rOrders,ranks:rRanks})[tab]();
+}
+$('#tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(b){tab=b.dataset.t;editing=null;render()}});
+const run=async(fn,ok)=>{try{await fn();if(ok)toast(ok);await load()}catch(e){toast(e.message,true)}};
+
+/* ---- Submissions ---- */
+function rSubs(){
+ const list=D.submissions.filter(s=>filter==='all'||s.status===filter).sort((a,b)=>b.createdAt-a.createdAt);
+ view.innerHTML=`<div class="row" style="margin:0 0 1rem">${['pending','accepted','denied','all'].map(f=>`<button class="btn sm ${f===filter?'primary':''}" data-f="${f}">${f[0].toUpperCase()+f.slice(1)}</button>`).join('')}</div>
+ <div class="list">${list.length?list.map(s=>`<div class="item"><header><div><h3 style="margin:0">${esc(s.username)} <span class="muted" style="font:400 .95rem var(--body)">@${esc(s.handle)} | ID ${esc(s.userId)}</span></h3>
+ <div class="muted">${esc(s.appTitle)} | ${when(s.createdAt)} | Discord account created ${when(Number((BigInt(s.userId)>>22n)+1420070400000n))}</div></div><span class="pill ${s.status}">${s.status}</span></header>
+ ${s.answers.map(a=>`<div class="qa"><b>${esc(a.q)}</b><span>${esc(a.a)||'<i class="muted">No answer</i>'}</span></div>`).join('')}
+ <label for="n${s.id}">Note to applicant (sent by DM if the bot token is set)</label><input id="n${s.id}" value="${esc(s.note)}" maxlength="500">
+ <div class="row"><button class="btn primary sm" data-d="accepted" data-id="${s.id}">Accept</button><button class="btn danger sm" data-d="denied" data-id="${s.id}">Deny</button>${s.status!=='pending'?`<button class="btn sm" data-d="pending" data-id="${s.id}">Reset to pending</button>`:''}</div></div>`).join(''):'<div class="empty">Nothing here.</div>'}</div>`;
+}
+view.addEventListener('click',e=>{
+ const f=e.target.closest('[data-f]');if(f){filter=f.dataset.f;rSubs();return}
+ const d=e.target.closest('[data-d]');if(d)run(()=>api('/api/admin/submissions/'+d.dataset.id,'POST',{status:d.dataset.d,note:$('#n'+d.dataset.id).value}),'Marked '+d.dataset.d);
+});
+
+/* ---- Applications ---- */
+function rApps(){
+ if(editing){return rEditor()}
+ view.innerHTML=`<div class="row" style="margin:0 0 1rem"><button class="btn primary" id="new">Create application</button></div>
+ <div class="list">${D.apps.length?D.apps.map(a=>`<div class="item"><header><div><h3 style="margin:0">${esc(a.title)}</h3><span class="muted">${a.questions.length} questions | ${D.submissions.filter(s=>s.appId===a.id).length} submissions</span></div>
+ <span class="pill ${a.open?'accepted':'denied'}">${a.open?'Open':'Closed'}</span></header>
+ <div class="row"><button class="btn sm" data-edit="${a.id}">Edit</button><button class="btn sm" data-toggle="${a.id}">${a.open?'Close':'Open'}</button><button class="btn danger sm" data-del="${a.id}">Delete</button></div></div>`).join(''):'<div class="empty">No applications yet. Create one and it appears on the Applications page once it is open.</div>'}</div>`;
+}
+function rEditor(){
+ const a=editing;
+ view.innerHTML=`<div class="item"><h2>${a.id?'Edit':'New'} application</h2>
+ <label for="at">Title</label><input id="at" maxlength="80" value="${esc(a.title)}" placeholder="Staff Application">
+ <label for="ad">Description</label><textarea id="ad" maxlength="1000" placeholder="Who should apply and what to expect">${esc(a.description)}</textarea>
+ <label class="check" style="margin-top:1rem"><input type="checkbox" id="ao" ${a.open?'checked':''}> Open for submissions</label>
+ <h3 style="margin-top:1.5rem">Questions</h3><div id="qrows">${a.questions.map(qRow).join('')}</div>
+ <button class="btn sm" id="addq" type="button">Add question</button>
+ <div class="row"><button class="btn primary" id="save">Save application</button><button class="btn" id="cancelEdit">Cancel</button></div></div>`;
+}
+const qRow=(q,i)=>`<div class="qrow"><input class="ql" placeholder="Question" value="${esc(q.label)}" aria-label="Question text"><select class="qt" aria-label="Answer type"><option value="short" ${q.type==='short'?'selected':''}>Short answer</option><option value="long" ${q.type==='long'?'selected':''}>Long answer</option></select>
+ <label class="check"><input type="checkbox" class="qr" ${q.required?'checked':''}> Required</label><button class="btn danger sm rm" type="button">Remove</button></div>`;
+const readQs=()=>$$('.qrow').map(r=>({label:$('.ql',r).value,type:$('.qt',r).value,required:$('.qr',r).checked}));
+view.addEventListener('click',e=>{
+ const t=e.target;
+ if(t.id==='new'){editing={title:'',description:'',open:true,questions:[{label:'What is your Minecraft username?',type:'short',required:true},{label:'Why do you want to join?',type:'long',required:true}]};render()}
+ else if(t.dataset.edit){editing=structuredClone(D.apps.find(a=>a.id===t.dataset.edit));render()}
+ else if(t.dataset.toggle){const a=D.apps.find(x=>x.id===t.dataset.toggle);run(()=>api('/api/admin/apps/'+a.id,'PUT',{...a,open:!a.open}),a.open?'Closed':'Opened')}
+ else if(t.dataset.del){if(confirm('Delete this application? Existing submissions stay in the list.'))run(()=>api('/api/admin/apps/'+t.dataset.del,'DELETE'),'Deleted')}
+ else if(t.id==='addq'){$('#qrows').insertAdjacentHTML('beforeend',qRow({label:'',type:'short',required:true}))}
+ else if(t.classList.contains('rm')){t.closest('.qrow').remove()}
+ else if(t.id==='cancelEdit'){editing=null;render()}
+ else if(t.id==='save'){const body={title:$('#at').value,description:$('#ad').value,open:$('#ao').checked,questions:readQs()};
+  run(async()=>{await api(editing.id?'/api/admin/apps/'+editing.id:'/api/admin/apps',editing.id?'PUT':'POST',body);editing=null},'Application saved')}
+});
+
+/* ---- Orders ---- */
+function rOrders(){
+ const list=[...D.orders].sort((a,b)=>b.createdAt-a.createdAt);
+ view.innerHTML=`<p class="muted">Orders are requests. Confirm payment in Discord, give the rank in game, then mark it fulfilled.</p><div class="list">${list.length?list.map(o=>`<div class="item"><header><div><h3 style="margin:0">${esc(o.rankName)} for ${esc(o.mcName)}</h3>
+ <span class="muted">${money(o.price)} | ${esc(o.username)} (ID ${esc(o.userId)}) | ${when(o.createdAt)} | #${o.id}</span></div><span class="pill ${o.fulfilled?'accepted':'pending'}">${o.fulfilled?'Fulfilled':'Waiting'}</span></header>
+ <div class="row"><button class="btn sm" data-ful="${o.id}" data-v="${!o.fulfilled}">${o.fulfilled?'Mark as waiting':'Mark fulfilled'}</button></div></div>`).join(''):'<div class="empty">No orders yet.</div>'}</div>`;
+}
+view.addEventListener('click',e=>{const b=e.target.closest('[data-ful]');if(b)run(()=>api('/api/admin/orders/'+b.dataset.ful,'POST',{fulfilled:b.dataset.v==='true'}),'Order updated')});
+
+/* ---- Ranks ---- */
+function rRanks(){
+ view.innerHTML=`<div class="list">${RANKS.map(r=>`<div class="item" style="border-top:4px solid ${esc(r.color)}"><h3>${esc(r.name)}</h3>
+ <label for="p${r.id}">Price (USD)</label><input id="p${r.id}" type="number" min="0" step="0.01" value="${r.price}">
+ <label for="t${r.id}">Tagline</label><input id="t${r.id}" maxlength="120" value="${esc(r.tagline)}">
+ <label for="k${r.id}">Perks (one per line)</label><textarea id="k${r.id}">${esc(r.perks.join('\n'))}</textarea>
+ <div class="row"><button class="btn primary sm" data-rank="${r.id}">Save ${esc(r.name)}</button></div></div>`).join('')}</div>`;
+}
+view.addEventListener('click',e=>{const b=e.target.closest('[data-rank]');if(!b)return;const id=b.dataset.rank;
+ run(()=>api('/api/admin/ranks/'+id,'PUT',{price:$('#p'+id).value,tagline:$('#t'+id).value,perks:$('#k'+id).value.split('\n')}),'Rank saved')});
+
+boot('admin').then(load).catch(e=>toast(e.message,true));
+</script></body></html>

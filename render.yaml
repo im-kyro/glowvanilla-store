@@ -1,0 +1,20 @@
+services:
+  - type: web
+    name: glowvanilla-store
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: npm start
+    envVars:
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: BASE_URL
+        sync: false
+      - key: DISCORD_CLIENT_ID
+        sync: false
+      - key: DISCORD_CLIENT_SECRET
+        sync: false
+      - key: SERVER_IP
+        value: glowvanilla.net
+      - key: DISCORD_INVITE
+        sync: false

@@ -1,0 +1,35 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="/logo.webp"><link rel="stylesheet" href="/style.css"><title>Store | GlowVanilla</title></head>
+<body><header class="nav" id="nav"></header>
+<main class="page"><div class="wrap">
+ <h1 style="font-size:clamp(2rem,5vw,3.2rem)">Store</h1>
+ <p class="muted">Pick a rank, enter your Minecraft username and we'll set it up on the server. You need to be signed in with Discord so we can reach you about your order. Every rank works on Java and Bedrock.</p>
+ <div class="tiers" id="tiers"></div>
+</div></main>
+<dialog id="dlg"><h2 id="dt"></h2>
+ <label for="mc">Minecraft username</label><input id="mc" autocomplete="off" maxlength="20" placeholder="Exactly as it appears in game">
+ <p class="err" id="err" role="alert"></p>
+ <div class="row"><button class="btn primary" id="go">Place order</button><button class="btn" id="cancel">Cancel</button></div>
+</dialog>
+<script src="/app.js"></script>
+<script>
+let RANKS=[],pick=null;
+boot('store');
+api('/api/ranks').then(rs=>{RANKS=rs;$('#tiers').innerHTML=rs.map(r=>`<div class="tier ${r.id==='mvpplus'?'top':''}" style="--c:${esc(r.color)}">
+<span class="tag">${esc(r.name)}</span><div class="price">${money(r.price)} <small>one-time</small></div><p class="muted">${esc(r.tagline)}</p>
+<ul>${r.perks.map(p=>`<li>${esc(p)}</li>`).join('')}</ul><button class="btn primary" data-buy="${r.id}">Buy ${esc(r.name)}</button></div>`).join('')});
+document.addEventListener('click',e=>{
+ const b=e.target.closest('[data-buy]'); if(!b)return;
+ if(!ME){location.href=loginUrl();return}
+ pick=RANKS.find(r=>r.id===b.dataset.buy);$('#dt').textContent=`Buy ${pick.name} for ${money(pick.price)}`;$('#err').textContent='';$('#dlg').showModal();$('#mc').focus();
+});
+$('#cancel').onclick=()=>$('#dlg').close();
+$('#go').onclick=async()=>{
+ const btn=$('#go');btn.disabled=true;
+ try{const d=await api('/api/checkout','POST',{rank:pick.id,mcName:$('#mc').value});
+  $('#dlg').close();
+  if(d.url){toast('Order placed. Redirecting to payment...');setTimeout(()=>location.href=d.url,900)}
+  else toast('Order placed. Open a ticket in our Discord to pay and get your rank.');
+ }catch(e){$('#err').textContent=e.message}finally{btn.disabled=false}
+};
+$('#mc').addEventListener('keydown',e=>{if(e.key==='Enter')$('#go').click()});
+</script></body></html>

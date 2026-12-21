@@ -1,0 +1,34 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="/logo.webp"><link rel="stylesheet" href="/style.css"><title>Applications | GlowVanilla</title></head>
+<body><header class="nav" id="nav"></header>
+<main class="page"><div class="wrap">
+ <h1 style="font-size:clamp(2rem,5vw,3.2rem)">Applications</h1>
+ <p class="muted">Applications are open to Discord members. Sign in so staff can contact you about your result.</p>
+ <div id="mine"></div>
+ <div class="list" id="apps"><div class="empty">Loading applications...</div></div>
+</div></main>
+<dialog id="dlg" style="width:min(640px,94vw)"><form id="f" method="dialog" onsubmit="return false"><h2 id="dt"></h2><p class="muted" id="dd"></p><div id="qs"></div>
+ <p class="err" id="err" role="alert"></p>
+ <div class="row"><button class="btn primary" id="send" type="button">Submit application</button><button class="btn" id="cancel" type="button">Cancel</button></div></form></dialog>
+<script src="/app.js"></script>
+<script>
+let APPS=[],cur=null;
+async function load(){
+ await boot('apply');
+ APPS=await api('/api/apps');
+ let subs=[];if(ME)subs=await api('/api/my-submissions');
+ const blocked=id=>subs.some(s=>s.appId===id&&s.status!=='denied');
+ $('#apps').innerHTML=APPS.length?APPS.map(a=>`<div class="item"><header><div><h3>${esc(a.title)}</h3><p class="muted" style="margin:0">${esc(a.description)}</p></div>
+ ${ME?(blocked(a.id)?'<span class="pill pending">Already submitted</span>':`<button class="btn primary" data-apply="${a.id}">Apply</button>`):'<a class="btn primary" href="'+loginUrl()+'">Sign in to apply</a>'}</header></div>`).join('')
+ :'<div class="empty">No applications are open right now. Check Discord for announcements.</div>';
+ $('#mine').innerHTML=subs.length?`<h2 style="margin-top:2rem">Your submissions</h2><div class="list">${subs.map(s=>`<div class="item"><header><b>${esc(s.appTitle)}</b><span class="pill ${s.status}">${s.status}</span></header><p class="muted" style="margin:.5rem 0 0">Submitted ${when(s.createdAt)}${s.note?' | Staff note: '+esc(s.note):''}</p></div>`).join('')}</div>`:'';
+}
+load();
+document.addEventListener('click',e=>{const b=e.target.closest('[data-apply]');if(!b)return;
+ cur=APPS.find(a=>a.id===b.dataset.apply);$('#dt').textContent=cur.title;$('#dd').textContent=cur.description;$('#err').textContent='';
+ $('#qs').innerHTML=cur.questions.map((q,i)=>`<label for="q${i}">${esc(q.label)}${q.required?'':' (optional)'}</label>${q.type==='long'?`<textarea id="q${i}" maxlength="2000"></textarea>`:`<input id="q${i}" maxlength="2000">`}`).join('');
+ $('#dlg').showModal();});
+$('#cancel').onclick=()=>$('#dlg').close();
+$('#send').onclick=async()=>{const btn=$('#send');btn.disabled=true;
+ try{await api(`/api/apps/${cur.id}/submit`,'POST',{answers:cur.questions.map((_,i)=>$('#q'+i).value)});$('#dlg').close();toast('Application submitted');load()}
+ catch(e){$('#err').textContent=e.message}finally{btn.disabled=false}};
+</script></body></html>
